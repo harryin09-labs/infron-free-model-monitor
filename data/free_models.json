@@ -1,6 +1,12 @@
 {
-  "checked_at": null,
+  "checked_at": "2026-09-16T14:38:58.581682+05:30",
   "source": "https://infron.ai/models?free=true",
-  "count": 0,
-  "models": []
+  "count": 1,
+  "models": [
+    {
+      "id": "deepseek/deepseek-v4-flash-0731",
+      "name": "Learn more",
+      "url": "https://infron.ai/models/deepseek/deepseek-v4-flash-0731"
+    }
+  ]
 }
