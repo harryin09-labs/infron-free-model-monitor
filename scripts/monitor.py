@@ -3,46 +3,36 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sys
 from dataclasses import dataclass, asdict
 from datetime import datetime, timedelta
 from pathlib import Path
-from urllib.parse import unquote, urljoin, urlparse
 from zoneinfo import ZoneInfo
 
 import requests
-from playwright.sync_api import (
-    sync_playwright,
-    TimeoutError as PlaywrightTimeoutError,
-)
 
 
 # ============================================================
-# CONFIGURATION
+# CONFIG
 # ============================================================
 
-SOURCE_URL = os.getenv(
-    "INFRON_FREE_MODELS_URL",
-    "https://infron.ai/models?free=true",
-)
+API_URL = "https://llm.onerouter.pro/v1/models"
+MARKETPLACE_URL = "https://infron.ai/models?free=true"
 
-FALLBACK_URL = "https://app.infron.ai/models?free=true"
+TZ_NAME = os.getenv("REPORT_TIMEZONE", "Asia/Kolkata")
 
-TZ_NAME = os.getenv(
-    "REPORT_TIMEZONE",
-    "Asia/Kolkata",
-)
-
-TELEGRAM_MAX = 3900
+ROOT = Path(__file__).resolve().parents[1]
+DATA_DIR = ROOT / "data"
+SNAPSHOT_FILE = DATA_DIR / "free_models.json"
+HISTORY_FILE = DATA_DIR / "history.json"
 
 GITHUB_REPO_NAME = "infron-free-model-monitor"
-
 GITHUB_REPO_URL = (
-    "https://github.com/"
-    "harryin09-labs/"
+    "https://github.com/harryin09-labs/"
     "infron-free-model-monitor"
 )
+
+TELEGRAM_MAX_LENGTH = 3900
 
 FOOTER = (
     "\n\n"
@@ -50,33 +40,6 @@ FOOTER = (
     "Sent By:- Github-"
     f"[{GITHUB_REPO_NAME}]({GITHUB_REPO_URL})"
 )
-
-ROOT = Path(__file__).resolve().parents[1]
-
-DATA_DIR = ROOT / "data"
-
-SNAPSHOT = DATA_DIR / "free_models.json"
-
-HISTORY = DATA_DIR / "history.json"
-
-DEBUG_DIR = ROOT / "debug"
-
-
-# ============================================================
-# MODEL URL DETECTION
-# ============================================================
-
-MODEL_PATH_RE = re.compile(
-    r"^/models/([^/?#]+)/([^/?#]+?)/?$"
-)
-
-EXCLUDED_SUFFIXES = {
-    "api-reference",
-    "providers",
-    "pricing",
-    "playground",
-    "uptime",
-}
 
 
 # ============================================================
@@ -91,13 +54,11 @@ class Model:
 
 
 # ============================================================
-# GENERAL HELPERS
+# HELPERS
 # ============================================================
 
 def now_local() -> datetime:
-    return datetime.now(
-        ZoneInfo(TZ_NAME)
-    )
+    return datetime.now(ZoneInfo(TZ_NAME))
 
 
 def load_json(path: Path, default):
@@ -106,23 +67,13 @@ def load_json(path: Path, default):
 
     try:
         return json.loads(
-            path.read_text(
-                encoding="utf-8"
-            )
+            path.read_text(encoding="utf-8")
         )
-
-    except (
-        json.JSONDecodeError,
-        OSError,
-    ):
+    except (json.JSONDecodeError, OSError):
         return default
 
 
-def save_json(
-    path: Path,
-    payload,
-) -> None:
-
+def save_json(path: Path, data) -> None:
     path.parent.mkdir(
         parents=True,
         exist_ok=True,
@@ -130,7 +81,7 @@ def save_json(
 
     path.write_text(
         json.dumps(
-            payload,
+            data,
             indent=2,
             ensure_ascii=False,
         )
@@ -139,500 +90,339 @@ def save_json(
     )
 
 
-def clean_text(
-    text: str,
-) -> str:
+def clean_text(value) -> str:
+    if value is None:
+        return ""
 
-    return re.sub(
-        r"\s+",
-        " ",
-        text or "",
-    ).strip()
+    return str(value).strip()
 
 
-# ============================================================
-# MODEL EXTRACTION
-# ============================================================
-
-def model_from_href(
-    href: str,
-    text: str,
-    base: str,
-) -> Model | None:
-
-    absolute = urljoin(
-        base,
-        href,
-    )
-
-    parsed = urlparse(
-        absolute
-    )
-
-    match = MODEL_PATH_RE.match(
-        parsed.path
-    )
-
-    if not match:
+def to_float(value):
+    if value is None:
         return None
 
-    publisher, slug = map(
-        unquote,
-        match.groups(),
+    try:
+        if isinstance(value, str):
+            value = value.replace("$", "").strip()
+
+        return float(value)
+
+    except (TypeError, ValueError):
+        return None
+
+
+# ============================================================
+# FREE MODEL DETECTION
+# ============================================================
+
+def is_zero_price(value) -> bool:
+    number = to_float(value)
+
+    return (
+        number is not None
+        and number == 0
     )
 
-    if (
-        slug.lower()
-        in EXCLUDED_SUFFIXES
+
+def pricing_indicates_free(item: dict) -> bool:
+    """
+    Detect zero-cost models from common pricing fields.
+    The API schema may vary between models/providers,
+    so this checks several likely structures.
+    """
+
+    pricing = item.get("pricing")
+
+    if isinstance(pricing, dict):
+
+        possible_input_keys = (
+            "prompt",
+            "input",
+            "input_price",
+            "prompt_price",
+        )
+
+        possible_output_keys = (
+            "completion",
+            "output",
+            "output_price",
+            "completion_price",
+        )
+
+        input_values = [
+            pricing.get(key)
+            for key
+            in possible_input_keys
+            if key in pricing
+        ]
+
+        output_values = [
+            pricing.get(key)
+            for key
+            in possible_output_keys
+            if key in pricing
+        ]
+
+        if input_values and output_values:
+            if (
+                any(is_zero_price(v) for v in input_values)
+                and
+                any(is_zero_price(v) for v in output_values)
+            ):
+                return True
+
+        # Some APIs expose one generic price.
+        for key in (
+            "price",
+            "cost",
+        ):
+            if (
+                key in pricing
+                and
+                is_zero_price(pricing.get(key))
+            ):
+                return True
+
+    # Top-level pricing fields.
+    direct_pairs = (
+        ("input_price", "output_price"),
+        ("prompt_price", "completion_price"),
+        ("input", "output"),
+        ("prompt", "completion"),
+    )
+
+    for input_key, output_key in direct_pairs:
+
+        if (
+            input_key in item
+            and
+            output_key in item
+            and
+            is_zero_price(item.get(input_key))
+            and
+            is_zero_price(item.get(output_key))
+        ):
+            return True
+
+    return False
+
+
+def model_is_free(item: dict) -> bool:
+    model_id = clean_text(
+        item.get("id")
+    ).lower()
+
+    model_name = clean_text(
+        item.get("name")
+        or item.get("display_name")
+    ).lower()
+
+    # Strongest rule.
+    if model_id.endswith(":free"):
+        return True
+
+    # Some Infron free models currently do NOT have :free
+    # in the model ID, so also inspect explicit metadata.
+    for key in (
+        "free",
+        "is_free",
+        "isFree",
     ):
-        return None
+        if item.get(key) is True:
+            return True
 
-    model_id = (
-        f"{publisher}/{slug}"
-    )
+    # Detect zero-cost pricing.
+    if pricing_indicates_free(item):
+        return True
 
-    label = clean_text(
-        text
-    )
+    # Weak fallback.
+    if (
+        "(free)" in model_name
+        or model_name.endswith(" free")
+    ):
+        return True
 
-    # Remove common card/navigation
-    # suffixes from visible text.
-    label = re.sub(
-        r"\s*[·|]\s*"
-        r"(API|Pricing|Providers|"
-        r"Playground|Uptime).*?$",
-        "",
-        label,
-        flags=re.I,
-    )
-
-    if not label:
-        label = model_id
-
-    canonical = (
-        "https://infron.ai/models/"
-        f"{publisher}/{slug}"
-    )
-
-    return Model(
-        id=model_id,
-        name=label[:240],
-        url=canonical,
-    )
+    return False
 
 
 # ============================================================
-# BROWSER SCRAPER
-# ============================================================
-
-def scrape_with_browser(
-    url: str,
-) -> list[Model]:
-
-    DEBUG_DIR.mkdir(
-        parents=True,
-        exist_ok=True,
-    )
-
-    with sync_playwright() as p:
-
-        browser = p.chromium.launch(
-            headless=True
-        )
-
-        page = browser.new_page(
-            viewport={
-                "width": 1440,
-                "height": 1200,
-            }
-        )
-
-        page.set_default_timeout(
-            30_000
-        )
-
-        try:
-
-            print(
-                f"Opening Infron: {url}"
-            )
-
-            page.goto(
-                url,
-                wait_until="domcontentloaded",
-                timeout=60_000,
-            )
-
-            try:
-
-                page.wait_for_load_state(
-                    "networkidle",
-                    timeout=15_000,
-                )
-
-            except PlaywrightTimeoutError:
-                pass
-
-            page.wait_for_timeout(
-                3000
-            )
-
-            # ------------------------------------------------
-            # Try clicking possible "Load more" buttons.
-            # ------------------------------------------------
-
-            for _ in range(20):
-
-                clicked = False
-
-                possible_buttons = [
-                    "Load more",
-                    "Show more",
-                    "View more",
-                    "Load More",
-                    "Show More",
-                ]
-
-                for text in possible_buttons:
-
-                    try:
-
-                        button = page.get_by_text(
-                            text,
-                            exact=True,
-                        )
-
-                        if (
-                            button.count() > 0
-                            and
-                            button.first.is_visible()
-                        ):
-
-                            button.first.click(
-                                timeout=3000
-                            )
-
-                            page.wait_for_timeout(
-                                1000
-                            )
-
-                            clicked = True
-
-                    except Exception:
-                        pass
-
-                if not clicked:
-                    break
-
-            # ------------------------------------------------
-            # Scroll main page repeatedly.
-            # ------------------------------------------------
-
-            previous_count = 0
-            unchanged_rounds = 0
-
-            for _ in range(40):
-
-                page.evaluate(
-                    """
-                    window.scrollTo(
-                        0,
-                        document.body.scrollHeight
-                    );
-                    """
-                )
-
-                page.wait_for_timeout(
-                    700
-                )
-
-                # Also scroll internal scrollable
-                # containers.
-                page.evaluate(
-                    """
-                    () => {
-                        const elements =
-                            Array.from(
-                                document.querySelectorAll('*')
-                            );
-
-                        for (const el of elements) {
-
-                            const style =
-                                window.getComputedStyle(el);
-
-                            const scrollable =
-                                (
-                                    style.overflowY === 'auto'
-                                    ||
-                                    style.overflowY === 'scroll'
-                                )
-                                &&
-                                el.scrollHeight
-                                >
-                                el.clientHeight + 100;
-
-                            if (scrollable) {
-                                el.scrollTop =
-                                    el.scrollHeight;
-                            }
-                        }
-                    }
-                    """
-                )
-
-                page.wait_for_timeout(
-                    700
-                )
-
-                current_count = (
-                    page.locator(
-                        'a[href*="/models/"]'
-                    ).count()
-                )
-
-                if (
-                    current_count
-                    == previous_count
-                ):
-                    unchanged_rounds += 1
-                else:
-                    unchanged_rounds = 0
-
-                previous_count = (
-                    current_count
-                )
-
-                if (
-                    unchanged_rounds >= 5
-                    and
-                    current_count > 0
-                ):
-                    break
-
-            # Return to top.
-            page.evaluate(
-                "window.scrollTo(0, 0)"
-            )
-
-            # ------------------------------------------------
-            # Extract all model links.
-            # ------------------------------------------------
-
-            anchors = (
-                page.locator(
-                    'a[href*="/models/"]'
-                )
-                .evaluate_all(
-                    """
-                    els => els.map(a => ({
-                        href: a.href,
-                        text:
-                            (
-                                a.innerText
-                                ||
-                                a.textContent
-                                ||
-                                ''
-                            ).trim()
-                    }))
-                    """
-                )
-            )
-
-            models: dict[
-                str,
-                Model
-            ] = {}
-
-            for anchor in anchors:
-
-                model = model_from_href(
-                    anchor.get(
-                        "href",
-                        "",
-                    ),
-                    anchor.get(
-                        "text",
-                        "",
-                    ),
-                    page.url,
-                )
-
-                if model:
-                    models[
-                        model.id
-                    ] = model
-
-            print(
-                "Model links discovered: "
-                f"{len(models)}"
-            )
-
-            # ------------------------------------------------
-            # Fail-safe.
-            # ------------------------------------------------
-
-            if not models:
-
-                page.screenshot(
-                    path=str(
-                        DEBUG_DIR
-                        / "infron-empty.png"
-                    ),
-                    full_page=True,
-                )
-
-                (
-                    DEBUG_DIR
-                    / "infron-empty.html"
-                ).write_text(
-                    page.content(),
-                    encoding="utf-8",
-                )
-
-                raise RuntimeError(
-                    "No free model links "
-                    "were found. "
-                    "Snapshot was NOT "
-                    "overwritten."
-                )
-
-            return sorted(
-                models.values(),
-                key=lambda x:
-                    x.id.lower(),
-            )
-
-        finally:
-
-            browser.close()
-
-
-# ============================================================
-# FETCH MODELS WITH FALLBACK
+# FETCH MODELS FROM OFFICIAL API
 # ============================================================
 
 def fetch_models() -> list[Model]:
+    api_key = os.getenv(
+        "INFRON_API_KEY",
+        "",
+    ).strip()
 
-    errors = []
-
-    urls = list(
-        dict.fromkeys(
-            [
-                SOURCE_URL,
-                FALLBACK_URL,
-            ]
+    if not api_key:
+        raise RuntimeError(
+            "INFRON_API_KEY is missing. "
+            "Add it in GitHub Repository → "
+            "Settings → Secrets and variables → Actions."
         )
+
+    print("Fetching Infron model list...")
+
+    response = requests.get(
+        API_URL,
+        headers={
+            "Authorization": (
+                f"Bearer {api_key}"
+            ),
+            "Accept": "application/json",
+            "User-Agent": (
+                "infron-free-model-monitor/1.0"
+            ),
+        },
+        timeout=60,
     )
 
-    for url in urls:
+    if not response.ok:
+        raise RuntimeError(
+            "Infron models API failed: "
+            f"HTTP {response.status_code} "
+            f"{response.text[:500]}"
+        )
 
-        try:
+    payload = response.json()
 
-            models = (
-                scrape_with_browser(
-                    url
-                )
+    rows = payload.get("data")
+
+    if not isinstance(rows, list):
+        raise RuntimeError(
+            "Unexpected Infron API response. "
+            "Expected a 'data' list."
+        )
+
+    print(
+        f"Total models returned by API: "
+        f"{len(rows)}"
+    )
+
+    free_models: dict[str, Model] = {}
+
+    for item in rows:
+
+        if not isinstance(item, dict):
+            continue
+
+        model_id = clean_text(
+            item.get("id")
+        )
+
+        if not model_id:
+            continue
+
+        if not model_is_free(item):
+            continue
+
+        name = clean_text(
+            item.get("name")
+            or item.get("display_name")
+            or model_id
+        )
+
+        if "/" in model_id:
+            publisher, slug = (
+                model_id.split("/", 1)
             )
 
-            if models:
-                return models
-
-        except Exception as exc:
-
-            errors.append(
-                f"{url}: {exc}"
+            model_url = (
+                "https://infron.ai/models/"
+                f"{publisher}/{slug}"
             )
 
-            print(
-                f"WARNING: {url}: {exc}"
-            )
+        else:
+            model_url = MARKETPLACE_URL
 
-    raise RuntimeError(
-        "Failed to fetch Infron "
-        "free models. "
-        + " | ".join(errors)
+        free_models[model_id] = Model(
+            id=model_id,
+            name=name,
+            url=model_url,
+        )
+
+    if not free_models:
+        raise RuntimeError(
+            "The Infron API returned zero "
+            "detectable free models. "
+            "Snapshot was NOT overwritten."
+        )
+
+    print(
+        "Total free models discovered: "
+        f"{len(free_models)}"
+    )
+
+    return sorted(
+        free_models.values(),
+        key=lambda model:
+            model.id.lower(),
     )
 
 
 # ============================================================
-# COMPARE PREVIOUS VS CURRENT
+# COMPARE MODELS
 # ============================================================
 
-def compare(
+def compare_models(
     previous: list[dict],
     current: list[Model],
 ):
-
     old = {
-        m["id"]: m
-        for m in previous
+        item["id"]: item
+        for item in previous
         if (
-            isinstance(m, dict)
-            and
-            m.get("id")
+            isinstance(item, dict)
+            and item.get("id")
         )
     }
 
     new = {
-        m.id: m
-        for m in current
+        item.id: item
+        for item in current
     }
+
+    added_ids = (
+        new.keys() - old.keys()
+    )
+
+    removed_ids = (
+        old.keys() - new.keys()
+    )
+
+    common_ids = (
+        new.keys() & old.keys()
+    )
 
     added = [
         new[mid]
-        for mid in sorted(
-            new.keys()
-            -
-            old.keys()
-        )
+        for mid in sorted(added_ids)
     ]
 
     removed = [
         old[mid]
-        for mid in sorted(
-            old.keys()
-            -
-            new.keys()
-        )
+        for mid in sorted(removed_ids)
     ]
 
     changed = []
 
-    for mid in sorted(
-        new.keys()
-        &
-        old.keys()
-    ):
-
-        before = old[mid]
-
-        after = new[mid]
+    for mid in sorted(common_ids):
 
         old_name = clean_text(
-            before.get(
-                "name",
-                "",
-            )
+            old[mid].get("name")
         )
 
-        if (
-            old_name
-            !=
-            after.name
-        ):
+        new_name = clean_text(
+            new[mid].name
+        )
 
+        if old_name != new_name:
             changed.append(
                 {
                     "id": mid,
-                    "before":
-                        before.get(
-                            "name",
-                            mid,
-                        ),
-                    "after":
-                        after.name,
+                    "before": old_name,
+                    "after": new_name,
                 }
             )
 
@@ -644,324 +434,240 @@ def compare(
 
 
 # ============================================================
-# WEEKLY HISTORY
+# TELEGRAM FORMATTING
 # ============================================================
 
-def history_events_since(
-    history: dict,
-    since_date: str,
+def format_model_list(
+    models,
+    limit=25,
 ):
+    lines = []
 
-    added = {}
-    removed = {}
-    renamed = {}
+    for model in models[:limit]:
+
+        if isinstance(model, Model):
+
+            name = model.name
+            model_id = model.id
+
+        else:
+
+            name = (
+                model.get("name")
+                or model.get("before")
+                or model.get("id")
+            )
+
+            model_id = model.get("id")
+
+        lines.append(
+            f"• {name}\n"
+            f"  `{model_id}`"
+        )
+
+    if len(models) > limit:
+
+        lines.append(
+            f"…and {len(models) - limit} more"
+        )
+
+    return "\n".join(lines)
+
+
+def build_daily_message(
+    now: datetime,
+    total: int,
+    added,
+    removed,
+    changed,
+):
+    lines = [
+        "🤖 *INFRON FREE MODEL MONITOR*",
+        f"📅 {now.strftime('%d %B %Y')}",
+        "",
+        "━━━━━━━━━━━━━━━━━━━━",
+        "📊 *SUMMARY*",
+        "━━━━━━━━━━━━━━━━━━━━",
+        "",
+        (
+            "📦 Total Free Models "
+            f"Available Now: *{total}*"
+        ),
+        f"🟢 New Added: *{len(added)}*",
+        (
+            "🔴 Removed / No Longer Free: "
+            f"*{len(removed)}*"
+        ),
+        (
+            "🔄 Renamed / Changed: "
+            f"*{len(changed)}*"
+        ),
+    ]
+
+    if added:
+
+        lines.extend(
+            [
+                "",
+                "━━━━━━━━━━━━━━━━━━━━",
+                "🟢 *NEW FREE MODELS*",
+                "━━━━━━━━━━━━━━━━━━━━",
+                "",
+                format_model_list(
+                    added
+                ),
+            ]
+        )
+
+    if removed:
+
+        lines.extend(
+            [
+                "",
+                "━━━━━━━━━━━━━━━━━━━━",
+                "🔴 *REMOVED / NO LONGER FREE*",
+                "━━━━━━━━━━━━━━━━━━━━",
+                "",
+                format_model_list(
+                    removed
+                ),
+            ]
+        )
+
+    if changed:
+
+        lines.extend(
+            [
+                "",
+                "━━━━━━━━━━━━━━━━━━━━",
+                "🔄 *RENAMED / CHANGED*",
+                "━━━━━━━━━━━━━━━━━━━━",
+                "",
+            ]
+        )
+
+        for item in changed[:25]:
+
+            lines.append(
+                f"• {item['before']}"
+                f" → {item['after']}\n"
+                f"  `{item['id']}`"
+            )
+
+    if (
+        not added
+        and not removed
+        and not changed
+    ):
+        lines.extend(
+            [
+                "",
+                "✅ No model-list changes detected.",
+            ]
+        )
+
+    lines.extend(
+        [
+            "",
+            "━━━━━━━━━━━━━━━━━━━━",
+            (
+                "🔗 [View Infron Free Models]"
+                f"({MARKETPLACE_URL})"
+            ),
+        ]
+    )
+
+    return (
+        "\n".join(lines)
+        + FOOTER
+    )
+
+
+def build_baseline_message(
+    now: datetime,
+    total: int,
+):
+    return (
+        "\n".join(
+            [
+                "🤖 *INFRON FREE MODEL MONITOR*",
+                f"📅 {now.strftime('%d %B %Y')}",
+                "",
+                "✅ Baseline created successfully.",
+                "",
+                (
+                    "📦 Total Free Models "
+                    f"Available Now: *{total}*"
+                ),
+                "",
+                (
+                    "Future runs will report "
+                    "new and removed free models."
+                ),
+                "",
+                "━━━━━━━━━━━━━━━━━━━━",
+                (
+                    "🔗 [View Infron Free Models]"
+                    f"({MARKETPLACE_URL})"
+                ),
+            ]
+        )
+        + FOOTER
+    )
+
+
+# ============================================================
+# WEEKLY REPORT
+# ============================================================
+
+def collect_weekly_changes(
+    history: dict,
+    start_date: str,
+):
+    weekly_added = {}
+    weekly_removed = {}
+    weekly_changed = {}
 
     for run in history.get(
         "runs",
         [],
     ):
 
-        if (
-            run.get(
-                "date",
-                "",
-            )
-            <
-            since_date
-        ):
+        if run.get("date", "") < start_date:
             continue
 
-        for model in run.get(
+        for item in run.get(
             "added",
             [],
         ):
-            added[
-                model["id"]
-            ] = model
+            weekly_added[
+                item["id"]
+            ] = item
 
-        for model in run.get(
+        for item in run.get(
             "removed",
             [],
         ):
-            removed[
-                model["id"]
-            ] = model
+            weekly_removed[
+                item["id"]
+            ] = item
 
-        for model in run.get(
+        for item in run.get(
             "changed",
             [],
         ):
-            renamed[
-                model["id"]
-            ] = model
+            weekly_changed[
+                item["id"]
+            ] = item
 
     return (
-        list(
-            added.values()
-        ),
-        list(
-            removed.values()
-        ),
-        list(
-            renamed.values()
-        ),
+        list(weekly_added.values()),
+        list(weekly_removed.values()),
+        list(weekly_changed.values()),
     )
 
 
-# ============================================================
-# TELEGRAM MESSAGE FORMAT
-# ============================================================
-
-def fmt_models(
-    items,
-    prefix="•",
-    limit=30,
-):
-
-    lines = []
-
-    for item in items[:limit]:
-
-        if isinstance(
-            item,
-            Model,
-        ):
-
-            name = item.name
-            mid = item.id
-
-        else:
-
-            name = (
-                item.get("name")
-                or
-                item.get("before")
-                or
-                item.get("id")
-            )
-
-            mid = item.get(
-                "id"
-            )
-
-        lines.append(
-            f"{prefix} {name}\n"
-            f"  `{mid}`"
-        )
-
-    if len(items) > limit:
-
-        lines.append(
-            "…and "
-            f"{len(items) - limit} "
-            "more"
-        )
-
-    return "\n".join(
-        lines
-    )
-
-
-# ============================================================
-# DAILY MESSAGE
-# ============================================================
-
-def daily_message(
-    date_text: str,
-    total: int,
-    added,
-    removed,
-    changed,
-):
-
-    lines = [
-
-        "🤖 *INFRON FREE MODEL MONITOR*",
-
-        f"📅 {date_text}",
-
-        "",
-
-        "━━━━━━━━━━━━━━━━━━━━",
-
-        "📊 *SUMMARY*",
-
-        "━━━━━━━━━━━━━━━━━━━━",
-
-        "",
-
-        (
-            "📦 Total Free Models "
-            f"Available: *{total}*"
-        ),
-
-        f"🟢 New Added: *{len(added)}*",
-
-        (
-            "🔴 Removed / "
-            f"No Longer Free: *{len(removed)}*"
-        ),
-
-        (
-            "🔄 Renamed / "
-            f"Changed: *{len(changed)}*"
-        ),
-    ]
-
-    if added:
-
-        lines += [
-
-            "",
-
-            "━━━━━━━━━━━━━━━━━━━━",
-
-            "🟢 *NEW FREE MODELS*",
-
-            "━━━━━━━━━━━━━━━━━━━━",
-
-            "",
-
-            fmt_models(
-                added
-            ),
-        ]
-
-    if removed:
-
-        lines += [
-
-            "",
-
-            "━━━━━━━━━━━━━━━━━━━━",
-
-            "🔴 *REMOVED / "
-            "NO LONGER FREE*",
-
-            "━━━━━━━━━━━━━━━━━━━━",
-
-            "",
-
-            fmt_models(
-                removed
-            ),
-        ]
-
-    if changed:
-
-        lines += [
-
-            "",
-
-            "━━━━━━━━━━━━━━━━━━━━",
-
-            "🔄 *MODEL CHANGES*",
-
-            "━━━━━━━━━━━━━━━━━━━━",
-
-            "",
-        ]
-
-        for change in changed[:20]:
-
-            lines.append(
-
-                "• "
-                f"{change['before']}"
-                " → "
-                f"{change['after']}"
-                "\n"
-                f"  `{change['id']}`"
-            )
-
-    if (
-        not added
-        and
-        not removed
-        and
-        not changed
-    ):
-
-        lines += [
-
-            "",
-
-            "✅ No model-list "
-            "changes detected.",
-        ]
-
-    lines += [
-
-        "",
-
-        "━━━━━━━━━━━━━━━━━━━━",
-
-        "🔗 "
-        "[View Infron Free Models]"
-        "(https://infron.ai/models?free=true)",
-    ]
-
-    return (
-        "\n".join(lines)
-        +
-        FOOTER
-    )
-
-
-# ============================================================
-# FIRST BASELINE MESSAGE
-# ============================================================
-
-def baseline_message(
-    date_text: str,
-    total: int,
-):
-
-    message = "\n".join(
-        [
-
-            "🤖 *INFRON FREE MODEL MONITOR*",
-
-            f"📅 {date_text}",
-
-            "",
-
-            "✅ Initial baseline created.",
-
-            "",
-
-            (
-                "📦 Total Free Models "
-                f"Available: *{total}*"
-            ),
-
-            "",
-
-            (
-                "Future runs will "
-                "report only changes."
-            ),
-
-            "",
-
-            "🔗 "
-            "[View Infron Free Models]"
-            "(https://infron.ai/models?free=true)",
-        ]
-    )
-
-    return (
-        message
-        +
-        FOOTER
-    )
-
-
-# ============================================================
-# WEEKLY MESSAGE
-# ============================================================
-
-def weekly_message(
+def build_weekly_message(
     now: datetime,
     total: int,
     history: dict,
@@ -969,197 +675,165 @@ def weekly_message(
     today_removed,
     today_changed,
 ):
-
-    since = (
+    start_date = (
         now.date()
-        -
-        timedelta(
-            days=6
-        )
+        - timedelta(days=6)
     ).isoformat()
 
     (
         weekly_added,
         weekly_removed,
         weekly_changed,
-    ) = history_events_since(
+    ) = collect_weekly_changes(
         history,
-        since,
+        start_date,
     )
 
-    existing_added = {
+    # Include today's changes.
+    added_ids = {
         item["id"]
-        for item
-        in weekly_added
+        for item in weekly_added
     }
 
     for model in today_added:
-
-        if (
-            model.id
-            not in
-            existing_added
-        ):
-
+        if model.id not in added_ids:
             weekly_added.append(
                 asdict(model)
             )
 
-    existing_removed = {
+    removed_ids = {
         item["id"]
-        for item
-        in weekly_removed
+        for item in weekly_removed
     }
 
     for model in today_removed:
-
-        mid = model.get(
-            "id"
-        )
+        model_id = model.get("id")
 
         if (
-            mid
-            and
-            mid not in
-            existing_removed
+            model_id
+            and model_id not in removed_ids
         ):
-
             weekly_removed.append(
                 model
             )
 
-    existing_changed = {
+    changed_ids = {
         item["id"]
-        for item
-        in weekly_changed
+        for item in weekly_changed
     }
 
-    for model in today_changed:
-
+    for item in today_changed:
         if (
-            model["id"]
-            not in
-            existing_changed
+            item["id"]
+            not in changed_ids
         ):
-
             weekly_changed.append(
-                model
+                item
             )
 
+    net_change = (
+        len(weekly_added)
+        - len(weekly_removed)
+    )
+
     lines = [
-
-        "📅 *INFRON WEEKLY "
-        "FREE-MODEL SUMMARY*",
-
+        "📅 *INFRON WEEKLY FREE-MODEL SUMMARY*",
         "",
-
         (
             "Week ending: "
             f"{now.strftime('%d %B %Y')}"
         ),
-
         "",
-
         "━━━━━━━━━━━━━━━━━━━━",
-
         "📊 *WEEKLY SUMMARY*",
-
         "━━━━━━━━━━━━━━━━━━━━",
-
         "",
-
         (
             "📦 Total Free Models "
-            f"Available: *{total}*"
+            f"Available Now: *{total}*"
         ),
-
         (
             "🟢 Added This Week: "
             f"*{len(weekly_added)}*"
         ),
-
         (
             "🔴 Removed This Week: "
             f"*{len(weekly_removed)}*"
         ),
-
         (
             "🔄 Changed This Week: "
             f"*{len(weekly_changed)}*"
         ),
-
-        "",
-
-        "━━━━━━━━━━━━━━━━━━━━",
-
-        "🟢 *ADDED THIS WEEK*",
-
-        "━━━━━━━━━━━━━━━━━━━━",
-
-        "",
-
         (
-            fmt_models(
-                weekly_added,
-                limit=15,
-            )
-            if weekly_added
-            else
-            "None"
+            "📈 Net Change: "
+            f"*{net_change:+d}*"
         ),
-
-        "",
-
-        "━━━━━━━━━━━━━━━━━━━━",
-
-        "🔴 *REMOVED THIS WEEK*",
-
-        "━━━━━━━━━━━━━━━━━━━━",
-
-        "",
-
-        (
-            fmt_models(
-                weekly_removed,
-                limit=15,
-            )
-            if weekly_removed
-            else
-            "None"
-        ),
-
-        "",
-
-        "🔗 "
-        "[View Infron Free Models]"
-        "(https://infron.ai/models?free=true)",
     ]
+
+    if weekly_added:
+
+        lines.extend(
+            [
+                "",
+                "━━━━━━━━━━━━━━━━━━━━",
+                "🟢 *ADDED THIS WEEK*",
+                "━━━━━━━━━━━━━━━━━━━━",
+                "",
+                format_model_list(
+                    weekly_added,
+                    limit=20,
+                ),
+            ]
+        )
+
+    if weekly_removed:
+
+        lines.extend(
+            [
+                "",
+                "━━━━━━━━━━━━━━━━━━━━",
+                "🔴 *REMOVED THIS WEEK*",
+                "━━━━━━━━━━━━━━━━━━━━",
+                "",
+                format_model_list(
+                    weekly_removed,
+                    limit=20,
+                ),
+            ]
+        )
+
+    lines.extend(
+        [
+            "",
+            "━━━━━━━━━━━━━━━━━━━━",
+            (
+                "🔗 [View Infron Free Models]"
+                f"({MARKETPLACE_URL})"
+            ),
+        ]
+    )
 
     return (
         "\n".join(lines)
-        +
-        FOOTER
+        + FOOTER
     )
 
 
 # ============================================================
-# TELEGRAM
+# TELEGRAM SENDER
 # ============================================================
 
 def send_telegram(
-    text: str,
+    message: str,
     dry_run=False,
 ):
-
     if dry_run:
 
         print(
-            "\n"
-            "--- TELEGRAM DRY RUN ---"
-            "\n"
-            +
-            text
+            "\n--- TELEGRAM DRY RUN ---\n"
         )
+
+        print(message)
 
         return
 
@@ -1173,43 +847,39 @@ def send_telegram(
         "",
     ).strip()
 
-    if (
-        not token
-        or
-        not chat_id
-    ):
-
+    if not token:
         raise RuntimeError(
-            "TELEGRAM_BOT_TOKEN "
-            "and TELEGRAM_CHAT_ID "
-            "are required."
+            "TELEGRAM_BOT_TOKEN is missing."
         )
+
+    if not chat_id:
+        raise RuntimeError(
+            "TELEGRAM_CHAT_ID is missing."
+        )
+
+    endpoint = (
+        "https://api.telegram.org/"
+        f"bot{token}/sendMessage"
+    )
 
     chunks = []
 
-    remaining = text
+    remaining = message
 
     while (
         len(remaining)
         >
-        TELEGRAM_MAX
+        TELEGRAM_MAX_LENGTH
     ):
 
         cut = remaining.rfind(
             "\n",
             0,
-            TELEGRAM_MAX,
+            TELEGRAM_MAX_LENGTH,
         )
 
-        if (
-            cut
-            <
-            TELEGRAM_MAX // 2
-        ):
-
-            cut = (
-                TELEGRAM_MAX
-            )
+        if cut < 1000:
+            cut = TELEGRAM_MAX_LENGTH
 
         chunks.append(
             remaining[:cut]
@@ -1217,53 +887,33 @@ def send_telegram(
 
         remaining = (
             remaining[cut:]
-            .lstrip("\n")
+            .lstrip()
         )
 
-    chunks.append(
-        remaining
-    )
-
-    endpoint = (
-        "https://api.telegram.org/"
-        f"bot{token}/sendMessage"
-    )
+    chunks.append(remaining)
 
     for chunk in chunks:
 
         response = requests.post(
-
             endpoint,
-
             json={
-                "chat_id":
-                    chat_id,
-
-                "text":
-                    chunk,
-
-                "parse_mode":
-                    "Markdown",
-
-                "disable_web_page_preview":
-                    True,
+                "chat_id": chat_id,
+                "text": chunk,
+                "parse_mode": "Markdown",
+                "disable_web_page_preview": True,
             },
-
             timeout=30,
         )
 
         if not response.ok:
-
             raise RuntimeError(
                 "Telegram send failed: "
-                f"HTTP "
-                f"{response.status_code}: "
+                f"HTTP {response.status_code} "
                 f"{response.text[:500]}"
             )
 
     print(
-        "Telegram message sent "
-        "successfully."
+        "Telegram message sent successfully."
     )
 
 
@@ -1272,49 +922,29 @@ def send_telegram(
 # ============================================================
 
 def main() -> int:
-
-    parser = argparse.ArgumentParser(
-
-        description=(
-            "Monitor Infron free models "
-            "and notify Telegram."
-        )
-    )
+    parser = argparse.ArgumentParser()
 
     parser.add_argument(
-
-        "--dry-run",
-
-        action="store_true",
-
-        help=(
-            "Print Telegram messages "
-            "instead of sending them."
-        ),
-    )
-
-    parser.add_argument(
-
         "--force-notify",
-
         action="store_true",
-
         help=(
-            "Send daily report even "
-            "when nothing changed."
+            "Send Telegram even when "
+            "there are no changes."
         ),
     )
 
     parser.add_argument(
+        "--dry-run",
+        action="store_true",
+    )
 
+    parser.add_argument(
         "--weekly",
-
         choices=[
             "auto",
             "yes",
             "no",
         ],
-
         default="auto",
     )
 
@@ -1323,49 +953,23 @@ def main() -> int:
     now = now_local()
 
     print(
-        "Starting Infron "
-        "Free Model Monitor..."
+        "Starting Infron Free Model Monitor"
     )
 
     print(
-        f"Time: {now.isoformat()}"
+        f"Local time: {now.isoformat()}"
     )
 
-    # --------------------------------------------------------
-    # Get current models.
-    # --------------------------------------------------------
-
-    current = fetch_models()
+    current_models = fetch_models()
 
     total_free_models = len(
-        current
+        current_models
     )
-
-    print(
-        "Total free models "
-        "discovered: "
-        f"{total_free_models}"
-    )
-
-    # --------------------------------------------------------
-    # Load old data.
-    # --------------------------------------------------------
 
     previous_snapshot = load_json(
-
-        SNAPSHOT,
-
+        SNAPSHOT_FILE,
         {
-            "models": []
-        },
-    )
-
-    history = load_json(
-
-        HISTORY,
-
-        {
-            "runs": []
+            "models": [],
         },
     )
 
@@ -1376,59 +980,44 @@ def main() -> int:
         )
     )
 
-    first_run = (
-
-        not previous_snapshot.get(
-            "checked_at"
-        )
-
-        or
-
-        not previous_models
+    history = load_json(
+        HISTORY_FILE,
+        {
+            "runs": [],
+        },
     )
 
-    # --------------------------------------------------------
-    # Compare.
-    # --------------------------------------------------------
+    first_run = not bool(
+        previous_snapshot.get(
+            "checked_at"
+        )
+    )
 
     (
         added,
         removed,
         changed,
-    ) = compare(
+    ) = compare_models(
         previous_models,
-        current,
+        current_models,
     )
 
     has_changes = bool(
         added
-        or
-        removed
-        or
-        changed
+        or removed
+        or changed
     )
-
-    date_text = now.strftime(
-        "%d %B %Y"
-    )
-
-    # --------------------------------------------------------
-    # Weekly summary logic.
-    # --------------------------------------------------------
 
     weekly_enabled = (
-
         os.getenv(
             "ENABLE_WEEKLY_SUMMARY",
             "true",
         )
         .strip()
         .lower()
-
-        not in
-        {
-            "0",
+        not in {
             "false",
+            "0",
             "no",
             "off",
         }
@@ -1438,68 +1027,54 @@ def main() -> int:
         now.weekday() == 6
     )
 
-    should_weekly = (
-
+    should_send_weekly = (
         args.weekly == "yes"
-
-        or
-
-        (
+        or (
             args.weekly == "auto"
-            and
-            weekly_enabled
-            and
-            is_sunday
+            and weekly_enabled
+            and is_sunday
         )
     )
 
     telegram_change_alert = False
-
     weekly_sent = False
 
-    # --------------------------------------------------------
-    # Telegram daily notification.
-    # --------------------------------------------------------
+    # ========================================================
+    # DAILY TELEGRAM
+    # ========================================================
 
     if first_run:
 
         print(
-            "Initial baseline created "
-            f"with {total_free_models} "
-            "free models."
+            "Initial API baseline created."
         )
 
         if args.force_notify:
 
             send_telegram(
-
-                baseline_message(
-                    date_text,
+                build_baseline_message(
+                    now,
                     total_free_models,
                 ),
-
-                args.dry_run,
+                dry_run=args.dry_run,
             )
 
             telegram_change_alert = True
 
     elif (
         has_changes
-        or
-        args.force_notify
+        or args.force_notify
     ):
 
         send_telegram(
-
-            daily_message(
-                date_text,
+            build_daily_message(
+                now,
                 total_free_models,
                 added,
                 removed,
                 changed,
             ),
-
-            args.dry_run,
+            dry_run=args.dry_run,
         )
 
         telegram_change_alert = True
@@ -1508,24 +1083,22 @@ def main() -> int:
 
         print(
             "No changes detected. "
-            "Current free models: "
+            f"Current free models: "
             f"{total_free_models}. "
             "Telegram skipped."
         )
 
-    # --------------------------------------------------------
-    # Sunday weekly summary.
-    # --------------------------------------------------------
+    # ========================================================
+    # WEEKLY TELEGRAM
+    # ========================================================
 
     if (
-        should_weekly
-        and
-        not first_run
+        should_send_weekly
+        and not first_run
     ):
 
         send_telegram(
-
-            weekly_message(
+            build_weekly_message(
                 now,
                 total_free_models,
                 history,
@@ -1533,81 +1106,65 @@ def main() -> int:
                 removed,
                 changed,
             ),
-
-            args.dry_run,
+            dry_run=args.dry_run,
         )
 
         weekly_sent = True
 
-    # --------------------------------------------------------
-    # Save current snapshot.
-    # --------------------------------------------------------
+    # ========================================================
+    # SAVE SNAPSHOT
+    # ========================================================
 
-    snapshot = {
-
-        "checked_at":
-            now.isoformat(),
-
-        "source":
-            SOURCE_URL,
-
-        "count":
-            total_free_models,
-
+    snapshot_payload = {
+        "checked_at": (
+            now.isoformat()
+        ),
+        "source": API_URL,
+        "count": total_free_models,
         "models": [
             asdict(model)
             for model
-            in current
+            in current_models
         ],
     }
 
     save_json(
-        SNAPSHOT,
-        snapshot,
+        SNAPSHOT_FILE,
+        snapshot_payload,
     )
 
-    # --------------------------------------------------------
-    # Save daily history.
-    # --------------------------------------------------------
+    # ========================================================
+    # SAVE HISTORY
+    # ========================================================
 
-    run = {
-
-        "date":
-            now.date().isoformat(),
-
-        "checked_at":
-            now.isoformat(),
-
-        "count":
-            total_free_models,
-
-        "added":
-            (
-                []
-                if first_run
-                else
-                [
-                    asdict(model)
-                    for model
-                    in added
-                ]
-            ),
-
-        "removed":
-            (
-                []
-                if first_run
-                else
-                removed
-            ),
-
-        "changed":
-            (
-                []
-                if first_run
-                else
-                changed
-            ),
+    today_record = {
+        "date": (
+            now.date().isoformat()
+        ),
+        "checked_at": (
+            now.isoformat()
+        ),
+        "count": (
+            total_free_models
+        ),
+        "added": (
+            []
+            if first_run
+            else [
+                asdict(model)
+                for model in added
+            ]
+        ),
+        "removed": (
+            []
+            if first_run
+            else removed
+        ),
+        "changed": (
+            []
+            if first_run
+            else changed
+        ),
     }
 
     runs = history.setdefault(
@@ -1615,85 +1172,66 @@ def main() -> int:
         [],
     )
 
-    # Keep only one canonical
-    # entry for each date.
+    # One record per day.
     runs[:] = [
-
-        item
-
-        for item in runs
-
-        if item.get(
-            "date"
+        run
+        for run in runs
+        if (
+            run.get("date")
+            != today_record["date"]
         )
-        !=
-        run["date"]
     ]
 
     runs.append(
-        run
+        today_record
     )
 
     runs.sort(
-
-        key=lambda item:
-            item.get(
-                "date",
-                "",
-            )
+        key=lambda x:
+            x.get("date", "")
     )
 
-    # Keep up to 370 days.
     history["runs"] = (
         runs[-370:]
     )
 
     save_json(
-        HISTORY,
+        HISTORY_FILE,
         history,
     )
 
-    # --------------------------------------------------------
-    # GitHub Actions output.
-    # --------------------------------------------------------
+    # ========================================================
+    # ACTION LOG OUTPUT
+    # ========================================================
 
     result = {
-
-        "date":
-            run["date"],
-
-        "total_free_models":
-            total_free_models,
-
-        "added":
-            (
-                0
-                if first_run
-                else
-                len(added)
-            ),
-
-        "removed":
-            (
-                0
-                if first_run
-                else
-                len(removed)
-            ),
-
-        "changed":
-            (
-                0
-                if first_run
-                else
-                len(changed)
-            ),
-
-        "weekly_sent":
-            weekly_sent,
-
-        "telegram_change_alert":
-            telegram_change_alert,
+        "date": (
+            today_record["date"]
+        ),
+        "total_free_models": (
+            total_free_models
+        ),
+        "added": (
+            0
+            if first_run
+            else len(added)
+        ),
+        "removed": (
+            0
+            if first_run
+            else len(removed)
+        ),
+        "changed": (
+            0
+            if first_run
+            else len(changed)
+        ),
+        "weekly_sent": (
+            weekly_sent
+        ),
+        "telegram_change_alert": (
+            telegram_change_alert
+        ),
     }
 
     print(
@@ -1706,14 +1244,9 @@ def main() -> int:
     return 0
 
 
-# ============================================================
-# ENTRY POINT
-# ============================================================
-
 if __name__ == "__main__":
 
     try:
-
         raise SystemExit(
             main()
         )
