@@ -31,6 +31,41 @@
       "added": [],
       "removed": [],
       "changed": []
+    },
+    {
+      "date": "2026-09-20",
+      "checked_at": "2026-09-20T14:17:01.033768+05:30",
+      "count": 7,
+      "added": [
+        {
+          "id": "deepseek/deepseek-v4.1-flash:free",
+          "name": "DeepSeek: Deepseek V4.1 Flash (Free)",
+          "url": "https://infron.ai/models/deepseek/deepseek-v4.1-flash:free"
+        },
+        {
+          "id": "qwen/qwen3.8-27b-abliterated-cyber:free",
+          "name": "Qwen: Qwen3.8 27B Abliterated Cyber (Free)",
+          "url": "https://infron.ai/models/qwen/qwen3.8-27b-abliterated-cyber:free"
+        },
+        {
+          "id": "qwen/qwen3.8-flash:free",
+          "name": "Qwen: Qwen3.8 Flash (Free)",
+          "url": "https://infron.ai/models/qwen/qwen3.8-flash:free"
+        }
+      ],
+      "removed": [
+        {
+          "id": "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
+          "name": "NVIDIA: Nemotron 3 Nano Omni (free)",
+          "url": "https://infron.ai/models/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning"
+        },
+        {
+          "id": "nvidia/nemotron-3.5-lightning-30b-a3b:free",
+          "name": "Nvidia: Nemotron 3.5 Lightning 30B A3B (Free)",
+          "url": "https://infron.ai/models/nvidia/nemotron-3.5-lightning-30b-a3b:free"
+        }
+      ],
+      "changed": []
     }
   ]
 }
