@@ -2,20 +2,20 @@ name: Infron Free Models Monitor
 
 on:
   schedule:
-    # 09:00 AM IST = 03:30 UTC
+    # Daily at 9:00 AM IST
     - cron: "30 3 * * *"
 
   workflow_dispatch:
     inputs:
       force_notify:
-        description: "Send Telegram even if there are no model changes"
-        required: false
+        description: "Send Telegram report"
+        required: true
         type: boolean
-        default: false
+        default: true
 
       weekly_summary:
-        description: "Force weekly summary for this manual run"
-        required: false
+        description: "Send weekly summary"
+        required: true
         type: boolean
         default: false
 
@@ -29,7 +29,6 @@ concurrency:
 jobs:
   monitor:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
 
     env:
       REPORT_TIMEZONE: Asia/Kolkata
@@ -37,6 +36,7 @@ jobs:
       TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
       TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
       INFRON_API_KEY: ${{ secrets.INFRON_API_KEY }}
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -54,46 +54,39 @@ jobs:
           pip install -r requirements.txt
           python -m playwright install --with-deps chromium
 
-      - name: Monitor Infron free models
-        shell: bash
+      - name: Run Infron Free Models Monitor
+        env:
+          FORCE_NOTIFY: ${{ github.event_name == 'schedule' || inputs.force_notify }}
+          WEEKLY_SUMMARY: ${{ inputs.weekly_summary }}
         run: |
           EXTRA_ARGS=""
 
-          if [[ "${{ inputs.force_notify }}" == "true" ]]; then
+          if [[ "$FORCE_NOTIFY" == "true" ]]; then
             EXTRA_ARGS="$EXTRA_ARGS --force-notify"
           fi
 
-          if [[ "${{ inputs.weekly_summary }}" == "true" ]]; then
+          if [[ "$WEEKLY_SUMMARY" == "true" ]]; then
             EXTRA_ARGS="$EXTRA_ARGS --weekly yes"
           else
             EXTRA_ARGS="$EXTRA_ARGS --weekly auto"
           fi
 
-          echo "Running:"
-          echo "python scripts/monitor.py $EXTRA_ARGS"
+          echo "Starting Infron Free Models Monitor"
+          echo "Daily Telegram report enabled: $FORCE_NOTIFY"
+          echo "Weekly summary: $WEEKLY_SUMMARY"
 
           python scripts/monitor.py $EXTRA_ARGS
 
-      - name: Commit updated snapshot and history
-        if: success()
+      - name: Commit updated model data
         run: |
-          if git diff --quiet -- data/; then
-            echo "No data changes to commit."
-            exit 0
-          fi
-
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
 
           git add data/
-          git commit -m "Update Infron free model snapshot"
-          git push
 
-      - name: Upload debug evidence on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: infron-monitor-debug-${{ github.run_id }}
-          path: debug/
-          if-no-files-found: ignore
-          retention-days: 7
+          if git diff --cached --quiet; then
+            echo "No model data changes to commit."
+          else
+            git commit -m "Update Infron free model snapshot"
+            git push
+          fi
