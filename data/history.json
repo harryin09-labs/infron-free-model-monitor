@@ -146,6 +146,26 @@
       "added": [],
       "removed": [],
       "changed": []
+    },
+    {
+      "date": "2026-10-01",
+      "checked_at": "2026-10-01T15:53:42.733634+05:30",
+      "count": 7,
+      "added": [
+        {
+          "id": "internlm/atria-dawn-preview:free",
+          "name": "Atria: Dawn Preview (Free)",
+          "url": "https://infron.ai/models/internlm/atria-dawn-preview:free"
+        }
+      ],
+      "removed": [
+        {
+          "id": "motif/motif-3",
+          "name": "Motif: Motif 3 (Free)",
+          "url": "https://infron.ai/models/motif/motif-3"
+        }
+      ],
+      "changed": []
     }
   ]
 }

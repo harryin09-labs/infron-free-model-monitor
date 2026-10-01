@@ -1,5 +1,5 @@
 {
-  "checked_at": "2026-09-30T15:27:31.576344+05:30",
+  "checked_at": "2026-10-01T15:53:42.733634+05:30",
   "source": "https://llm.onerouter.pro/v1/models",
   "count": 7,
   "models": [
@@ -19,9 +19,9 @@
       "url": "https://infron.ai/models/deepseek/deepseek-v4.1-flash:free"
     },
     {
-      "id": "motif/motif-3",
-      "name": "Motif: Motif 3 (Free)",
-      "url": "https://infron.ai/models/motif/motif-3"
+      "id": "internlm/atria-dawn-preview:free",
+      "name": "Atria: Dawn Preview (Free)",
+      "url": "https://infron.ai/models/internlm/atria-dawn-preview:free"
     },
     {
       "id": "qwen/qwen3.8-27b-abliterated-cyber:free",
