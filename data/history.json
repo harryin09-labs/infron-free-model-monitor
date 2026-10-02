@@ -166,6 +166,25 @@
         }
       ],
       "changed": []
+    },
+    {
+      "date": "2026-10-02",
+      "checked_at": "2026-10-02T15:29:46.921128+05:30",
+      "count": 9,
+      "added": [
+        {
+          "id": "apodex/apodex-1.1-mini:free",
+          "name": "Apodex 1.1 Mini (Free)",
+          "url": "https://infron.ai/models/apodex/apodex-1.1-mini:free"
+        },
+        {
+          "id": "inclusionai/ling-3.1-flash:free",
+          "name": "Ling 3.1 Flash (Free)",
+          "url": "https://infron.ai/models/inclusionai/ling-3.1-flash:free"
+        }
+      ],
+      "removed": [],
+      "changed": []
     }
   ]
 }
