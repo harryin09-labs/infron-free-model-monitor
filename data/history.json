@@ -300,6 +300,20 @@
       "added": [],
       "removed": [],
       "changed": []
+    },
+    {
+      "date": "2026-10-16",
+      "checked_at": "2026-10-16T13:56:36.992869+05:30",
+      "count": 6,
+      "added": [],
+      "removed": [
+        {
+          "id": "qwen/qwen3.8-flash:free",
+          "name": "Qwen: Qwen3.8 Flash (Free)",
+          "url": "https://infron.ai/models/qwen/qwen3.8-flash:free"
+        }
+      ],
+      "changed": []
     }
   ]
 }
