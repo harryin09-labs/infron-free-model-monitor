@@ -378,6 +378,20 @@
       "added": [],
       "removed": [],
       "changed": []
+    },
+    {
+      "date": "2026-10-25",
+      "checked_at": "2026-10-25T14:10:11.407061+05:30",
+      "count": 5,
+      "added": [],
+      "removed": [
+        {
+          "id": "inclusionai/ling-3.1-flash:free",
+          "name": "Ling 3.1 Flash (Free)",
+          "url": "https://infron.ai/models/inclusionai/ling-3.1-flash:free"
+        }
+      ],
+      "changed": []
     }
   ]
 }
