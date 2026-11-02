@@ -416,6 +416,20 @@
       "added": [],
       "removed": [],
       "changed": []
+    },
+    {
+      "date": "2026-11-02",
+      "checked_at": "2026-11-02T13:27:28.490594+05:30",
+      "count": 4,
+      "added": [],
+      "removed": [
+        {
+          "id": "deepseek/deepseek-v4.1-flash:free",
+          "name": "DeepSeek: Deepseek V4.1 Flash (Free)",
+          "url": "https://infron.ai/models/deepseek/deepseek-v4.1-flash:free"
+        }
+      ],
+      "changed": []
     }
   ]
 }

@@ -1,17 +1,12 @@
 {
-  "checked_at": "2026-10-28T15:27:13.144923+05:30",
+  "checked_at": "2026-11-02T13:27:28.490594+05:30",
   "source": "https://llm.onerouter.pro/v1/models",
-  "count": 5,
+  "count": 4,
   "models": [
     {
       "id": "apodex/apodex-1.1-mini:free",
       "name": "Apodex 1.1 Mini (Free)",
       "url": "https://infron.ai/models/apodex/apodex-1.1-mini:free"
-    },
-    {
-      "id": "deepseek/deepseek-v4.1-flash:free",
-      "name": "DeepSeek: Deepseek V4.1 Flash (Free)",
-      "url": "https://infron.ai/models/deepseek/deepseek-v4.1-flash:free"
     },
     {
       "id": "internlm/atria-dawn-preview:free",
