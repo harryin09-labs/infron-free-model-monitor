@@ -1,7 +1,7 @@
 {
-  "checked_at": "2026-11-06T16:52:44.233102+05:30",
+  "checked_at": "2026-11-07T16:06:01.213254+05:30",
   "source": "https://llm.onerouter.pro/v1/models",
-  "count": 5,
+  "count": 4,
   "models": [
     {
       "id": "apodex/apodex-1.1-mini:free",
@@ -22,11 +22,6 @@
       "id": "qwen/qwen3.8-27b:free",
       "name": "Qwen: Qwen3.8 27B Uncensored (Free)",
       "url": "https://infron.ai/models/qwen/qwen3.8-27b:free"
-    },
-    {
-      "id": "qwen/qwen4-max-preview:free",
-      "name": "Qwen: Qwen4 Max Preview (Free)",
-      "url": "https://infron.ai/models/qwen/qwen4-max-preview:free"
     }
   ]
 }

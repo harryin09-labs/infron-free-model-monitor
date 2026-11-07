@@ -462,6 +462,20 @@
       ],
       "removed": [],
       "changed": []
+    },
+    {
+      "date": "2026-11-07",
+      "checked_at": "2026-11-07T16:06:01.213254+05:30",
+      "count": 4,
+      "added": [],
+      "removed": [
+        {
+          "id": "qwen/qwen4-max-preview:free",
+          "name": "Qwen: Qwen4 Max Preview (Free)",
+          "url": "https://infron.ai/models/qwen/qwen4-max-preview:free"
+        }
+      ],
+      "changed": []
     }
   ]
 }
