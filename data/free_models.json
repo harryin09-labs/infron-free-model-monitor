@@ -1,23 +1,8 @@
 {
-  "checked_at": "2026-11-10T17:05:17.869810+05:30",
+  "checked_at": "2026-11-11T16:52:25.908825+05:30",
   "source": "https://llm.onerouter.pro/v1/models",
-  "count": 4,
+  "count": 1,
   "models": [
-    {
-      "id": "apodex/apodex-1.1-mini:free",
-      "name": "Apodex 1.1 Mini (Free)",
-      "url": "https://infron.ai/models/apodex/apodex-1.1-mini:free"
-    },
-    {
-      "id": "internlm/atria-dawn-preview:free",
-      "name": "Atria: Dawn Preview (Free)",
-      "url": "https://infron.ai/models/internlm/atria-dawn-preview:free"
-    },
-    {
-      "id": "qwen/qwen3.8-27b-abliterated-cyber:free",
-      "name": "Qwen: Qwen3.8 27B Abliterated Cyber (Free)",
-      "url": "https://infron.ai/models/qwen/qwen3.8-27b-abliterated-cyber:free"
-    },
     {
       "id": "qwen/qwen3.8-27b:free",
       "name": "Qwen: Qwen3.8 27B Uncensored (Free)",

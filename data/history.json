@@ -500,6 +500,30 @@
       "added": [],
       "removed": [],
       "changed": []
+    },
+    {
+      "date": "2026-11-11",
+      "checked_at": "2026-11-11T16:52:25.908825+05:30",
+      "count": 1,
+      "added": [],
+      "removed": [
+        {
+          "id": "apodex/apodex-1.1-mini:free",
+          "name": "Apodex 1.1 Mini (Free)",
+          "url": "https://infron.ai/models/apodex/apodex-1.1-mini:free"
+        },
+        {
+          "id": "internlm/atria-dawn-preview:free",
+          "name": "Atria: Dawn Preview (Free)",
+          "url": "https://infron.ai/models/internlm/atria-dawn-preview:free"
+        },
+        {
+          "id": "qwen/qwen3.8-27b-abliterated-cyber:free",
+          "name": "Qwen: Qwen3.8 27B Abliterated Cyber (Free)",
+          "url": "https://infron.ai/models/qwen/qwen3.8-27b-abliterated-cyber:free"
+        }
+      ],
+      "changed": []
     }
   ]
 }
