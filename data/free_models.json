@@ -1,8 +1,13 @@
 {
-  "checked_at": "2026-11-16T17:26:27.369287+05:30",
+  "checked_at": "2026-11-17T17:48:59.778673+05:30",
   "source": "https://llm.onerouter.pro/v1/models",
-  "count": 1,
+  "count": 2,
   "models": [
+    {
+      "id": "deepseek/deepseek-v4-flash-0731:free",
+      "name": "DeepSeek: Deepseek V4 Flash 0731 (Free)",
+      "url": "https://infron.ai/models/deepseek/deepseek-v4-flash-0731:free"
+    },
     {
       "id": "qwen/qwen3.8-27b:free",
       "name": "Qwen: Qwen3.8 27B Uncensored (Free)",
