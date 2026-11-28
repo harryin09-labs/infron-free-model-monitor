@@ -51,6 +51,8 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      - name: Test backup scheduler and deduplication
+        run: python -m unittest discover -s tests -p 'test_schedule_guard.py' -v
       - name: Check scheduled delivery receipt
         id: receipt
         env:
@@ -121,3 +123,7 @@ jobs:
           done
           echo "::error::Push failed after three attempts"
           exit 1
+      - name: Alert Telegram on scheduled failure
+        if: ${{ failure() && github.event_name == 'schedule' }}
+        continue-on-error: true
+        run: python scripts/notify_failure.py
