@@ -688,6 +688,25 @@
       "added": [],
       "removed": [],
       "changed": []
+    },
+    {
+      "date": "2026-12-02",
+      "checked_at": "2026-12-02T02:26:28.054581+05:30",
+      "count": 3,
+      "added": [
+        {
+          "id": "moonshotai/kimi-k3.1-pro:free",
+          "name": "Moonshotai: Kimi K3.1 Pro Free",
+          "url": "https://infron.ai/models/moonshotai/kimi-k3.1-pro:free"
+        },
+        {
+          "id": "z-ai/glm-5.3:free",
+          "name": "Z.AI: GLM 5.3 Free",
+          "url": "https://infron.ai/models/z-ai/glm-5.3:free"
+        }
+      ],
+      "removed": [],
+      "changed": []
     }
   ]
 }
