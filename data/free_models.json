@@ -1,7 +1,7 @@
 {
-  "checked_at": "2026-12-04T09:40:36.959242+05:30",
+  "checked_at": "2026-12-05T17:21:33.999825+05:30",
   "source": "https://llm.onerouter.pro/v1/models",
-  "count": 3,
+  "count": 4,
   "models": [
     {
       "id": "moonshotai/kimi-k3.1-pro:free",
@@ -12,6 +12,11 @@
       "id": "qwen/qwen3.8-27b:free",
       "name": "Qwen: Qwen3.8 27B Uncensored (Free)",
       "url": "https://infron.ai/models/qwen/qwen3.8-27b:free"
+    },
+    {
+      "id": "qwen/qwen4-35b-a3b-uncensored:free",
+      "name": "Qwen: Qwen4 35B A3B Uncensored Free",
+      "url": "https://infron.ai/models/qwen/qwen4-35b-a3b-uncensored:free"
     },
     {
       "id": "z-ai/glm-5.3:free",

@@ -723,6 +723,20 @@
       "added": [],
       "removed": [],
       "changed": []
+    },
+    {
+      "date": "2026-12-05",
+      "checked_at": "2026-12-05T17:21:33.999825+05:30",
+      "count": 4,
+      "added": [
+        {
+          "id": "qwen/qwen4-35b-a3b-uncensored:free",
+          "name": "Qwen: Qwen4 35B A3B Uncensored Free",
+          "url": "https://infron.ai/models/qwen/qwen4-35b-a3b-uncensored:free"
+        }
+      ],
+      "removed": [],
+      "changed": []
     }
   ]
 }
