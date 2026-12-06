@@ -737,6 +737,30 @@
       ],
       "removed": [],
       "changed": []
+    },
+    {
+      "date": "2026-12-06",
+      "checked_at": "2026-12-06T17:17:22.040949+05:30",
+      "count": 4,
+      "added": [],
+      "removed": [],
+      "changed": [
+        {
+          "id": "moonshotai/kimi-k3.1-pro:free",
+          "before": "Moonshotai: Kimi K3.1 Pro Free",
+          "after": "Moonshotai: Kimi K3.1 Pro (Free)"
+        },
+        {
+          "id": "qwen/qwen4-35b-a3b-uncensored:free",
+          "before": "Qwen: Qwen4 35B A3B Uncensored Free",
+          "after": "Qwen: Qwen4 35B A3B Uncensored (Free)"
+        },
+        {
+          "id": "z-ai/glm-5.3:free",
+          "before": "Z.AI: GLM 5.3 Free",
+          "after": "Z.AI: GLM 5.3 (Free)"
+        }
+      ]
     }
   ]
 }
