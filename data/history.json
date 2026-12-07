@@ -761,6 +761,20 @@
           "after": "Z.AI: GLM 5.3 (Free)"
         }
       ]
+    },
+    {
+      "date": "2026-12-07",
+      "checked_at": "2026-12-07T18:42:58.285615+05:30",
+      "count": 3,
+      "added": [],
+      "removed": [
+        {
+          "id": "qwen/qwen3.8-27b:free",
+          "name": "Qwen: Qwen3.8 27B Uncensored (Free)",
+          "url": "https://infron.ai/models/qwen/qwen3.8-27b:free"
+        }
+      ],
+      "changed": []
     }
   ]
 }
