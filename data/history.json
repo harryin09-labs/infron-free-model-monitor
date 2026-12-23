@@ -923,6 +923,25 @@
       "added": [],
       "removed": [],
       "changed": []
+    },
+    {
+      "date": "2026-12-23",
+      "checked_at": "2026-12-23T15:23:08.817117+05:30",
+      "count": 2,
+      "added": [],
+      "removed": [
+        {
+          "id": "deepseek/deepseek-v4.1-flash-1017:free",
+          "name": "DeepSeek: DeepSeek V4.1 Flash 1017 (Free)",
+          "url": "https://infron.ai/models/deepseek/deepseek-v4.1-flash-1017:free"
+        },
+        {
+          "id": "qwen/qwen3.8-27b:free",
+          "name": "Qwen: Qwen3.8 27B (Free)",
+          "url": "https://infron.ai/models/qwen/qwen3.8-27b:free"
+        }
+      ],
+      "changed": []
     }
   ]
 }
