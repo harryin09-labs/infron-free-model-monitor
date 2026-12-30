@@ -1,8 +1,13 @@
 {
-  "checked_at": "2026-12-29T16:21:42.650267+05:30",
+  "checked_at": "2026-12-30T16:09:30.119967+05:30",
   "source": "https://llm.onerouter.pro/v1/models",
-  "count": 2,
+  "count": 3,
   "models": [
+    {
+      "id": "qwen/qwen4-35b-a3b-cyber:free",
+      "name": "Qwen: Qwen4 35B A3B Cyber (Free)",
+      "url": "https://infron.ai/models/qwen/qwen4-35b-a3b-cyber:free"
+    },
     {
       "id": "qwen/qwen4-35b-a3b-uncensored:free",
       "name": "Qwen: Qwen4 35B A3B Uncensored (Free)",
