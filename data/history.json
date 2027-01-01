@@ -1012,6 +1012,20 @@
       "added": [],
       "removed": [],
       "changed": []
+    },
+    {
+      "date": "2027-01-01",
+      "checked_at": "2027-01-01T16:27:37.592330+05:30",
+      "count": 2,
+      "added": [],
+      "removed": [
+        {
+          "id": "z-ai/glm-5.3-flash-abliterated:free",
+          "name": "Z.AI: GLM 5.3 Flash Abliterated (Free)",
+          "url": "https://infron.ai/models/z-ai/glm-5.3-flash-abliterated:free"
+        }
+      ],
+      "changed": []
     }
   ]
 }
